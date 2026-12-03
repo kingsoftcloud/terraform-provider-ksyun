@@ -1,3 +1,9 @@
+## 1.27.3 (Dec 3, 2026)
+
+BUGFIX：
+
+- `ksyun_scaling_group`: 修复仅通过 `security_group_id_set` 绑定多个安全组时，创建/重建报错 `you must set security_group_id or security_group_id_set` 的问题。根因：`security_group_id` 与 `security_group_id_set` 互斥的 `Optional+Computed` 镜像设计中，`CustomizeDiff` 无条件双向 `SetNewComputed`，而从未配置的 `security_group_id` 在 create 时 `HasChange` 恒为 true（nil ≠ 零值），导致用户在配置中显式给出的 `security_group_id_set` 在 plan 阶段被清空、请求缺 `SecurityGroupId` 参数。改为仅在已有实例上更新（`diff.Id() != ""`）时执行镜像清空，create 场景不再误清。
+
 ## 1.27.2 (Nov 18, 2026)
 
 BUGFIX：
