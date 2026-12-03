@@ -53,11 +53,20 @@ func resourceKsyunScalingGroup() *schema.Resource {
 			State: schema.ImportStatePassthrough,
 		},
 		CustomizeDiff: func(diff *schema.ResourceDiff, i interface{}) (err error) {
-			if diff.HasChange("security_group_id") {
-				err = diff.SetNewComputed("security_group_id_set")
-			}
-			if diff.HasChange("security_group_id_set") {
-				err = diff.SetNewComputed("security_group_id")
+			// security_group_id 与 security_group_id_set 是同一 API 字段(SecurityGroupId)的两种写法，
+			// 在 update 时任一变化需把另一侧置为 Computed 以便 Read 补齐、保持状态一致。
+			// 但仅限 update：全新 create 时用户可能只配 *_set，而 Optional+Computed 且未配置的
+			// security_group_id 在 SDK v1.7.0 下 HasChange 会误报 true(nil != 零值"")，
+			// 若在此无条件 SetNewComputed 会把用户显式配置的 *_set 整体清空，
+			// 导致创建时请求缺 SecurityGroupId 而报 "you must set security_group_id or security_group_id_set"。
+			// 故仅在已有实例(id 非空)时执行镜像清空。
+			if diff.Id() != "" {
+				if diff.HasChange("security_group_id") {
+					err = diff.SetNewComputed("security_group_id_set")
+				}
+				if diff.HasChange("security_group_id_set") {
+					err = diff.SetNewComputed("security_group_id")
+				}
 			}
 			return err
 		},
