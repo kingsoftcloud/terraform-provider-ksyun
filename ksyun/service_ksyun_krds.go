@@ -814,14 +814,9 @@ func validDbInstanceClass() schema.SchemaValidateFunc {
 			errors = append(errors, fmt.Errorf("db_instance_class format error"))
 		}
 		regMem, _ := regexp.Compile("^db\\.ram\\.[1-9]\\d?$")
-		regDisk, _ := regexp.Compile("^db\\.disk\\.[1-9]\\d{1,2}$")
 
 		if !regMem.MatchString(config[0]) {
 			errors = append(errors, fmt.Errorf("db_instance_class format db.ram error"))
-		}
-
-		if !regDisk.MatchString(config[1]) {
-			errors = append(errors, fmt.Errorf("db_instance_class format db.disk error"))
 		}
 
 		return warnings, errors
