@@ -1,3 +1,11 @@
+## 1.27.4 (Dec 07, 2026)
+
+BUGFIX：
+- `ksyun_krds`: 修复 `db_instance_class` 对 `db.ram`、`db.disk` 的位数上限校验，具体上限交由openapi校验
+- `ksyun_krds_rr`: 同步修复 `db_instance_class` 对 `db.ram`、`db.disk` 的上限校验问题
+- `ksyun_postgresql`: 同步修复 `db_instance_class` 对 `db.ram`、`db.disk` 的上限校验问题
+- `ksyun_postgresql_rr`: 同步修复 `db_instance_class` 对 `db.ram`、`db.disk` 的上限校验问题
+
 ## 1.27.3 (Dec 3, 2026)
 
 BUGFIX：
