@@ -273,7 +273,7 @@ func (s *DnsService) createZoneRecordWithCall(d *schema.ResourceData, r *schema.
 		param:  &params,
 		action: "CreateZoneRecord",
 		executeCall: func(d *schema.ResourceData, client *KsyunClient, call ApiCall) (resp *map[string]interface{}, err error) {
-			conn := client.pdnsconn
+			conn := client.pdnsv3conn
 			logger.Debug(logger.RespFormat, call.action, *(call.param))
 			resp, err = conn.CreateZoneRecord(call.param)
 			return resp, err
@@ -297,34 +297,29 @@ func (s *DnsService) modifyZoneRecordWithCall(d *schema.ResourceData, r *schema.
 	recordId := fullId[1]
 	zoneId := fullId[0]
 
-	// ModifyZoneRecords is a POST action with a JSON body. Unlike the flat
-	// CreateZoneRecord/DeleteZoneRecord requests, RecordValue/Priority/Weight/Port
-	// are nested in RecordDataSet. A record maps to a single RecordDataSet entry
-	// (one-to-one), so the full record spec is sent on every update.
-	// record_ttl/record_value/priority/weight/port are all updatable; for non
-	// SRV/MX types priority/weight/port are meaningless and kept at 0, and their
-	// diffs are suppressed by pdnsZoneRecordDiffSuppressFunc so they stay stable.
+	// ModifyZoneRecord is a POST action with a JSON body. The pdnsv3 single-record
+	// update accepts a flat body (no nested RecordDataSet) and supports modifying
+	// RecordTtl/RecordValue, plus Priority/Weight/Port for SRV/MX. The full record
+	// spec is sent on every update; for non SRV/MX types priority/weight/port are
+	// meaningless and kept at 0, their diffs suppressed by
+	// pdnsZoneRecordDiffSuppressFunc so they stay stable.
 	req := map[string]interface{}{
-		"RecordId":  recordId,
-		"ZoneId":    zoneId,
-		"RecordTtl": d.Get("record_ttl").(int),
-		"RecordDataSet": []interface{}{
-			map[string]interface{}{
-				"RecordValue": d.Get("record_value").(string),
-				"Priority":    d.Get("priority").(int),
-				"Weight":      d.Get("weight").(int),
-				"Port":        d.Get("port").(int),
-			},
-		},
+		"RecordId":    recordId,
+		"ZoneId":      zoneId,
+		"RecordTtl":   d.Get("record_ttl").(int),
+		"RecordValue": d.Get("record_value").(string),
+		"Priority":    d.Get("priority").(int),
+		"Weight":      d.Get("weight").(int),
+		"Port":        d.Get("port").(int),
 	}
 
 	callback = ApiCall{
 		param:  &req,
-		action: "ModifyZoneRecords",
+		action: "ModifyZoneRecord",
 		executeCall: func(d *schema.ResourceData, client *KsyunClient, call ApiCall) (resp *map[string]interface{}, err error) {
-			conn := client.pdnsconn
+			conn := client.pdnsv3conn
 			logger.Debug(logger.RespFormat, call.action, *(call.param))
-			resp, err = conn.ModifyZoneRecords(call.param)
+			resp, err = conn.ModifyZoneRecord(call.param)
 			return resp, err
 		},
 		afterCall: func(d *schema.ResourceData, client *KsyunClient, resp *map[string]interface{}, call ApiCall) (err error) {
@@ -339,35 +334,17 @@ func (s *DnsService) deleteZoneRecordWithCall(d *schema.ResourceData, r *schema.
 	fullId := DisassembleIds(d.Id())
 	recordId := fullId[1]
 	zoneId := fullId[0]
-	req := map[string]interface{}{}
-
-	trans := map[string]SdkReqTransform{
-		"record_value": {
-			forceUpdateParam: true,
-		},
-		"priority": {
-			forceUpdateParam: true,
-		},
-		"weight": {
-			forceUpdateParam: true,
-		},
-		"port": {
-			forceUpdateParam: true,
-		},
+	// DeleteZoneRecord only requires ZoneId and RecordId.
+	req := map[string]interface{}{
+		"RecordId": recordId,
+		"ZoneId":   zoneId,
 	}
-
-	req, err = SdkRequestAutoMapping(d, r, false, trans, nil)
-	if err != nil {
-		return callback, err
-	}
-	req["RecordId"] = recordId
-	req["ZoneId"] = zoneId
 
 	callback = ApiCall{
 		param:  &req,
 		action: "DeleteZoneRecord",
 		executeCall: func(d *schema.ResourceData, client *KsyunClient, call ApiCall) (resp *map[string]interface{}, err error) {
-			conn := client.pdnsconn
+			conn := client.pdnsv3conn
 			logger.Debug(logger.RespFormat, call.action, *(call.param))
 			resp, err = conn.DeleteZoneRecord(call.param)
 			return resp, err
@@ -469,7 +446,7 @@ func (s *DnsService) ReadPrivateDnsRecords(condition map[string]interface{}) (da
 		resp    *map[string]interface{}
 		results interface{}
 	)
-	conn := s.client.pdnsconn
+	conn := s.client.pdnsv3conn
 	action := "DescribeZoneRecord"
 	logger.Debug(logger.ReqFormat, action, condition)
 
