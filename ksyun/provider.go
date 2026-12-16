@@ -741,6 +741,7 @@ func Provider() terraform.ResourceProvider {
 			// private dns
 			"ksyun_private_dns_zone":                resourceKsyunPrivateDnsZone(),
 			"ksyun_private_dns_record":              resourceKsyunPrivateDnsRecord(),
+			"ksyun_private_dns_record_v3":           resourceKsyunPrivateDnsRecordV3(),
 			"ksyun_private_dns_zone_vpc_attachment": resourceKsyunPrivateDnsZoneVpcAttachment(),
 
 			// kcrs

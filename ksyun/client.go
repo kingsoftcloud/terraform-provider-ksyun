@@ -22,6 +22,7 @@ import (
 	"github.com/KscSDK/ksc-sdk-go/service/monitor"
 	"github.com/KscSDK/ksc-sdk-go/service/monitorv4"
 	"github.com/KscSDK/ksc-sdk-go/service/pdns"
+	"github.com/KscSDK/ksc-sdk-go/service/pdnsv3"
 	"github.com/KscSDK/ksc-sdk-go/service/postgresql"
 	"github.com/KscSDK/ksc-sdk-go/service/rabbitmq"
 	"github.com/KscSDK/ksc-sdk-go/service/sks"
@@ -30,9 +31,9 @@ import (
 	"github.com/KscSDK/ksc-sdk-go/service/tag"
 	"github.com/KscSDK/ksc-sdk-go/service/tagv2"
 	"github.com/KscSDK/ksc-sdk-go/service/vpc"
+	kes "github.com/kingsoftcloud/sdk-go/v2/ksyun/client/kes/v20201215" // 别名导入kes SDK
 	klog "github.com/kingsoftcloud/sdk-go/v2/ksyun/client/klog/v20200731"
 	kmr "github.com/kingsoftcloud/sdk-go/v2/ksyun/client/kmr/v20210902" // 别名导入kmr SDK
-	kes "github.com/kingsoftcloud/sdk-go/v2/ksyun/client/kes/v20201215" // 别名导入kes SDK
 	"github.com/ks3sdklib/ksyun-ks3-go-sdk/ks3"
 )
 
@@ -63,6 +64,7 @@ type KsyunClient struct {
 	kcev2conn      *kcev2.Kcev2           `json:"kcev2conn,omitempty"`
 	knadconn       *knad.Knad             `json:"knadconn,omitempty"`
 	pdnsconn       *pdns.Pdns             `json:"pdnsconn,omitempty"`
+	pdnsv3conn     *pdnsv3.Pdnsv3         `json:"pdnsv3conn,omitempty"`
 	kcrsconn       *kcrs.Kcrs             `json:"kcrsconn,omitempty"`
 	kpfsconn       *kpfs.Kpfs             `json:"kpfsconn,omitempty"`
 	monitorconn    *monitor.Monitor       `json:"monitorconn,omitempty"`

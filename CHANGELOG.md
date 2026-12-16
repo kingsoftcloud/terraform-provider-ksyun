@@ -1,3 +1,10 @@
+## 1.27.5 (Dec 15, 2026)
+
+IMPROVEMENTS：
+
+- `ksyun_private_dns_record_v3`: 发布内网DNS解析纪录v3，接入3.0
+
+
 ## 1.27.4 (Dec 07, 2026)
 
 BUGFIX：

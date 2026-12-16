@@ -2,9 +2,9 @@ package ksyun
 
 import (
 	"fmt"
+	kes "github.com/kingsoftcloud/sdk-go/v2/ksyun/client/kes/v20201215"
 	klog "github.com/kingsoftcloud/sdk-go/v2/ksyun/client/klog/v20200731"
 	kmr "github.com/kingsoftcloud/sdk-go/v2/ksyun/client/kmr/v20210902"
-	kes "github.com/kingsoftcloud/sdk-go/v2/ksyun/client/kes/v20201215"
 	"github.com/kingsoftcloud/sdk-go/v2/ksyun/common"
 	"github.com/kingsoftcloud/sdk-go/v2/ksyun/common/profile"
 	"net"
@@ -36,6 +36,7 @@ import (
 	"github.com/KscSDK/ksc-sdk-go/service/monitor"
 	"github.com/KscSDK/ksc-sdk-go/service/monitorv4"
 	"github.com/KscSDK/ksc-sdk-go/service/pdns"
+	"github.com/KscSDK/ksc-sdk-go/service/pdnsv3"
 	"github.com/KscSDK/ksc-sdk-go/service/postgresql"
 	"github.com/KscSDK/ksc-sdk-go/service/rabbitmq"
 	"github.com/KscSDK/ksc-sdk-go/service/sks"
@@ -112,6 +113,7 @@ func (c *Config) Client() (*KsyunClient, error) {
 	client.kcev2conn = kcev2.SdkNew(cli, cfg, url)
 	client.knadconn = knad.SdkNew(cli, cfg, url)
 	client.pdnsconn = pdns.SdkNew(cli, cfg, url)
+	client.pdnsv3conn = pdnsv3.SdkNew(cli, cfg, url)
 	client.kcrsconn = kcrs.SdkNew(cli, cfg, url)
 	client.kpfsconn = kpfs.SdkNew(cli, cfg, url)
 	if client.klogconn, err = klogSdkNew(c); err != nil {
