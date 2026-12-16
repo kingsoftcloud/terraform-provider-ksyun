@@ -273,7 +273,7 @@ func (s *DnsService) createZoneRecordWithCall(d *schema.ResourceData, r *schema.
 		param:  &params,
 		action: "CreateZoneRecord",
 		executeCall: func(d *schema.ResourceData, client *KsyunClient, call ApiCall) (resp *map[string]interface{}, err error) {
-			conn := client.pdnsv3conn
+			conn := client.pdnsconn
 			logger.Debug(logger.RespFormat, call.action, *(call.param))
 			resp, err = conn.CreateZoneRecord(call.param)
 			return resp, err
@@ -293,31 +293,26 @@ func (s *DnsService) createZoneRecordWithCall(d *schema.ResourceData, r *schema.
 }
 
 func (s *DnsService) modifyZoneRecordWithCall(d *schema.ResourceData, r *schema.Resource) (callback ApiCall, err error) {
-	fullId := DisassembleIds(d.Id())
-	recordId := fullId[1]
-	zoneId := fullId[0]
-
-	// ModifyZoneRecord is a POST action with a JSON body. The pdnsv3 single-record
-	// update accepts a flat body (no nested RecordDataSet) and supports modifying
-	// RecordTtl/RecordValue, plus Priority/Weight/Port for SRV/MX. The full record
-	// spec is sent on every update; for non SRV/MX types priority/weight/port are
-	// meaningless and kept at 0, their diffs suppressed by
-	// pdnsZoneRecordDiffSuppressFunc so they stay stable.
-	req := map[string]interface{}{
-		"RecordId":    recordId,
-		"ZoneId":      zoneId,
-		"RecordTtl":   d.Get("record_ttl").(int),
-		"RecordValue": d.Get("record_value").(string),
-		"Priority":    d.Get("priority").(int),
-		"Weight":      d.Get("weight").(int),
-		"Port":        d.Get("port").(int),
+	trans := map[string]SdkReqTransform{
+		"record_ttl": {},
+	}
+	params, err := SdkRequestAutoMapping(d, r, true, trans, nil)
+	if err != nil {
+		return callback, err
 	}
 
+	if params == nil || len(params) < 1 {
+		return callback, err
+	}
+	fullId := DisassembleIds(d.Id())
+	params["RecordId"] = fullId[1]
+	params["ZoneId"] = fullId[0]
+
 	callback = ApiCall{
-		param:  &req,
+		param:  &params,
 		action: "ModifyZoneRecord",
 		executeCall: func(d *schema.ResourceData, client *KsyunClient, call ApiCall) (resp *map[string]interface{}, err error) {
-			conn := client.pdnsv3conn
+			conn := client.pdnsconn
 			logger.Debug(logger.RespFormat, call.action, *(call.param))
 			resp, err = conn.ModifyZoneRecord(call.param)
 			return resp, err
@@ -334,17 +329,35 @@ func (s *DnsService) deleteZoneRecordWithCall(d *schema.ResourceData, r *schema.
 	fullId := DisassembleIds(d.Id())
 	recordId := fullId[1]
 	zoneId := fullId[0]
-	// DeleteZoneRecord only requires ZoneId and RecordId.
-	req := map[string]interface{}{
-		"RecordId": recordId,
-		"ZoneId":   zoneId,
+	req := map[string]interface{}{}
+
+	trans := map[string]SdkReqTransform{
+		"record_value": {
+			forceUpdateParam: true,
+		},
+		"priority": {
+			forceUpdateParam: true,
+		},
+		"weight": {
+			forceUpdateParam: true,
+		},
+		"port": {
+			forceUpdateParam: true,
+		},
 	}
+
+	req, err = SdkRequestAutoMapping(d, r, false, trans, nil)
+	if err != nil {
+		return callback, err
+	}
+	req["RecordId"] = recordId
+	req["ZoneId"] = zoneId
 
 	callback = ApiCall{
 		param:  &req,
 		action: "DeleteZoneRecord",
 		executeCall: func(d *schema.ResourceData, client *KsyunClient, call ApiCall) (resp *map[string]interface{}, err error) {
-			conn := client.pdnsv3conn
+			conn := client.pdnsconn
 			logger.Debug(logger.RespFormat, call.action, *(call.param))
 			resp, err = conn.DeleteZoneRecord(call.param)
 			return resp, err
@@ -446,7 +459,7 @@ func (s *DnsService) ReadPrivateDnsRecords(condition map[string]interface{}) (da
 		resp    *map[string]interface{}
 		results interface{}
 	)
-	conn := s.client.pdnsv3conn
+	conn := s.client.pdnsconn
 	action := "DescribeZoneRecord"
 	logger.Debug(logger.ReqFormat, action, condition)
 
@@ -509,6 +522,240 @@ func (s *DnsService) ReadAndSetPrivateDnsRecord(d *schema.ResourceData, r *schem
 			// if !d.IsNewResource() {
 			// 	return resource.NonRetryableError(callErr)
 			// }
+			if notFoundError(callErr) {
+				d.SetId("")
+				return nil
+			} else {
+				return resource.RetryableError(fmt.Errorf("error on reading PrivateDnsRecord %q, %s", d.Id(), callErr))
+			}
+		} else {
+			recordValueFunc := func(i interface{}) interface{} {
+				var r map[string]interface{}
+				switch i.(type) {
+				case map[string]interface{}:
+					r = i.(map[string]interface{})
+				}
+				v, _ := getSdkValue("RecordDataSet.0.RecordValue", r)
+				if v == nil {
+					return ""
+				}
+				return v
+			}
+			SdkResponseAutoResourceData(d, r, data, nil)
+
+			rValue := recordValueFunc(data)
+			_ = d.Set("record_value", rValue)
+
+			return nil
+		}
+	})
+}
+
+// ---- PDNS v3 record methods (backed by pdnsv3conn) ----
+
+func (s *DnsService) createZoneRecordWithCallV3(d *schema.ResourceData, r *schema.Resource) (callback ApiCall, err error) {
+	params, err := SdkRequestAutoMapping(d, r, false, nil, nil)
+	if err != nil {
+		return callback, err
+	}
+
+	callback = ApiCall{
+		param:  &params,
+		action: "CreateZoneRecord",
+		executeCall: func(d *schema.ResourceData, client *KsyunClient, call ApiCall) (resp *map[string]interface{}, err error) {
+			conn := client.pdnsv3conn
+			logger.Debug(logger.RespFormat, call.action, *(call.param))
+			resp, err = conn.CreateZoneRecord(call.param)
+			return resp, err
+		},
+		afterCall: func(d *schema.ResourceData, client *KsyunClient, resp *map[string]interface{}, call ApiCall) (err error) {
+			logger.Debug(logger.RespFormat, call.action, *(call.param), *resp)
+			id, err := getSdkValue("Record.RecordId", *resp)
+			if err != nil {
+				return err
+			}
+			zoneId := d.Get("zone_id").(string)
+			d.SetId(AssembleIds(zoneId, id.(string)))
+			return err
+		},
+	}
+	return callback, err
+}
+
+func (s *DnsService) modifyZoneRecordWithCallV3(d *schema.ResourceData, r *schema.Resource) (callback ApiCall, err error) {
+	fullId := DisassembleIds(d.Id())
+	recordId := fullId[1]
+	zoneId := fullId[0]
+
+	// ModifyZoneRecord is a POST action with a JSON body. The pdnsv3 single-record
+	// update accepts a flat body (no nested RecordDataSet) and supports modifying
+	// RecordTtl/RecordValue, plus Priority/Weight/Port for SRV/MX. The full record
+	// spec is sent on every update; for non SRV/MX types priority/weight/port are
+	// meaningless and kept at 0, their diffs suppressed by
+	// pdnsZoneRecordDiffSuppressFunc so they stay stable.
+	req := map[string]interface{}{
+		"RecordId":    recordId,
+		"ZoneId":      zoneId,
+		"RecordTtl":   d.Get("record_ttl").(int),
+		"RecordValue": d.Get("record_value").(string),
+		"Priority":    d.Get("priority").(int),
+		"Weight":      d.Get("weight").(int),
+		"Port":        d.Get("port").(int),
+	}
+
+	callback = ApiCall{
+		param:  &req,
+		action: "ModifyZoneRecord",
+		executeCall: func(d *schema.ResourceData, client *KsyunClient, call ApiCall) (resp *map[string]interface{}, err error) {
+			conn := client.pdnsv3conn
+			logger.Debug(logger.RespFormat, call.action, *(call.param))
+			resp, err = conn.ModifyZoneRecord(call.param)
+			return resp, err
+		},
+		afterCall: func(d *schema.ResourceData, client *KsyunClient, resp *map[string]interface{}, call ApiCall) (err error) {
+			logger.Debug(logger.RespFormat, call.action, *(call.param), *resp)
+			return err
+		},
+	}
+	return callback, err
+}
+
+func (s *DnsService) deleteZoneRecordWithCallV3(d *schema.ResourceData, r *schema.Resource) (callback ApiCall, err error) {
+	fullId := DisassembleIds(d.Id())
+	recordId := fullId[1]
+	zoneId := fullId[0]
+	// DeleteZoneRecord only requires ZoneId and RecordId.
+	req := map[string]interface{}{
+		"RecordId": recordId,
+		"ZoneId":   zoneId,
+	}
+
+	callback = ApiCall{
+		param:  &req,
+		action: "DeleteZoneRecord",
+		executeCall: func(d *schema.ResourceData, client *KsyunClient, call ApiCall) (resp *map[string]interface{}, err error) {
+			conn := client.pdnsv3conn
+			logger.Debug(logger.RespFormat, call.action, *(call.param))
+			resp, err = conn.DeleteZoneRecord(call.param)
+			return resp, err
+		},
+		callError: func(d *schema.ResourceData, client *KsyunClient, call ApiCall, baseErr error) error {
+			return resource.Retry(3*time.Minute, func() *resource.RetryError {
+				_, callErr := s.ReadPrivateDnsRecordV3(d, "")
+				if callErr != nil {
+					if notFoundError(callErr) {
+						return nil
+					} else {
+						return resource.NonRetryableError(fmt.Errorf("error on reading ReadPdnsRecord when delete %q, %s", d.Id(), callErr))
+					}
+				}
+				_, callErr = call.executeCall(d, client, call)
+				if callErr == nil {
+					return nil
+				}
+				return resource.RetryableError(callErr)
+			})
+		},
+		afterCall: func(d *schema.ResourceData, client *KsyunClient, resp *map[string]interface{}, call ApiCall) (err error) {
+			logger.Debug(logger.RespFormat, call.action, *(call.param), *resp)
+			return err
+		},
+	}
+	return callback, err
+}
+
+func (s *DnsService) ReadPrivateDnsRecordsV3(condition map[string]interface{}) (data []interface{}, err error) {
+	var (
+		resp    *map[string]interface{}
+		results interface{}
+	)
+	conn := s.client.pdnsv3conn
+	action := "DescribeZoneRecord"
+	logger.Debug(logger.ReqFormat, action, condition)
+
+	resp, err = conn.DescribeZoneRecord(&condition)
+	if err != nil {
+		return data, err
+	}
+
+	results, err = getSdkValue("RecordSet", *resp)
+	if err != nil {
+		return data, err
+	}
+	data = results.([]interface{})
+	return data, err
+
+}
+
+func (s *DnsService) ReadPrivateDnsRecordV3(d *schema.ResourceData, recordFullId string) (data map[string]interface{}, err error) {
+	var (
+		results []interface{}
+	)
+	zoneId := DisassembleIds(d.Id())[0]
+	recordId := DisassembleIds(d.Id())[1]
+	if recordFullId != "" {
+		zoneId = DisassembleIds(recordFullId)[0]
+		recordId = DisassembleIds(recordFullId)[1]
+	}
+	req := map[string]interface{}{
+		"RecordId.1": recordId,
+		"ZoneId":     zoneId,
+	}
+	results, err = s.ReadPrivateDnsRecordsV3(req)
+	if err != nil {
+		return data, err
+	}
+	for _, v := range results {
+		data = v.(map[string]interface{})
+	}
+	if len(data) == 0 {
+		return data, fmt.Errorf("PrivateDnsRecord %s not exist ", zoneId)
+	}
+	return data, err
+}
+
+func (s *DnsService) CreatePrivateDnsRecordV3(d *schema.ResourceData, r *schema.Resource) error {
+	apiProcess := NewApiProcess(context.Background(), d, s.client, true)
+
+	createRecordCall, err := s.createZoneRecordWithCallV3(d, r)
+	if err != nil {
+		return err
+	}
+	apiProcess.PutCalls(createRecordCall)
+
+	return apiProcess.Run()
+}
+
+func (s *DnsService) ModifyPrivateDnsRecordV3(d *schema.ResourceData, r *schema.Resource) error {
+	apiProcess := NewApiProcess(context.Background(), d, s.client, true)
+
+	modifyRecordCall, err := s.modifyZoneRecordWithCallV3(d, r)
+	if err != nil {
+		return err
+	}
+
+	apiProcess.PutCalls(modifyRecordCall)
+
+	return apiProcess.Run()
+}
+
+func (s *DnsService) DeletePrivateDnsRecordV3(d *schema.ResourceData, r *schema.Resource) error {
+	apiProcess := NewApiProcess(context.Background(), d, s.client, true)
+
+	removeCall, err := s.deleteZoneRecordWithCallV3(d, r)
+	if err != nil {
+		return err
+	}
+
+	apiProcess.PutCalls(removeCall)
+
+	return apiProcess.Run()
+}
+
+func (s *DnsService) ReadAndSetPrivateDnsRecordV3(d *schema.ResourceData, r *schema.Resource) error {
+	return resource.Retry(5*time.Minute, func() *resource.RetryError {
+		data, callErr := s.ReadPrivateDnsRecordV3(d, "")
+		if callErr != nil {
 			if notFoundError(callErr) {
 				d.SetId("")
 				return nil
